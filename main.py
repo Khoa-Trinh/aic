@@ -44,7 +44,7 @@ class EndToEndKISSystem:
     """
     def __init__(
         self,
-        base_dir: str = "/content/AICBaseline",
+        base_dir: str = "/content/aic_data",
         api_key: str = None,
         model_name: str = "gemma-4-31b-it",
         enable_vlm: bool = True
@@ -108,7 +108,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--base_dir",
         type=str,
-        default=os.environ.get("AIC_BASE_DIR", "/content/AICBaseline" if os.path.exists("/content/AICBaseline") else "/content/drive/MyDrive/AICBaseline"),
+        default=os.environ.get("AIC_BASE_DIR", "/content/aic_data"),
         help="Path to folder containing vector_index.faiss, metadata.json, keyframes/, and videos/"
     )
     parser.add_argument(

@@ -1,4 +1,5 @@
 import os
+import sys
 import glob
 import json
 import shutil
@@ -11,12 +12,13 @@ from tqdm.auto import tqdm
 # ==========================================
 # PATH CONFIGURATION
 # ==========================================
-LOCAL_BASE = "/content/AICBaseline"
-DRIVE_BASE = "/content/drive/MyDrive/AICBaseline"
+LOCAL_BASE = os.environ.get("AIC_LOCAL_DIR", "/content/aic_data")
+DRIVE_BASE = os.environ.get("AIC_DRIVE_DIR", "/content/drive/MyDrive/AICBaseline")
 
-# Ensure destination folders exist on Google Drive
-os.makedirs(DRIVE_BASE, exist_ok=True)
+# Ensure destination folders exist
 os.makedirs(LOCAL_BASE, exist_ok=True)
+if os.path.exists("/content/drive/MyDrive"):
+    os.makedirs(DRIVE_BASE, exist_ok=True)
 
 
 # ==========================================
@@ -58,10 +60,16 @@ class FastAICDatasetIndexer:
         print(f"📁 Objects Dir:       {objects_dir}")
         print(f"📁 Media Info Dir:    {media_info_dir}\n")
 
+        for d_name, d_path in [("Features", features_dir), ("Map Keyframes", map_keyframes_dir), ("Objects", objects_dir)]:
+            if not os.path.exists(d_path):
+                print(f"❌ [CRITICAL ERROR]: Required dataset folder '{d_path}' ({d_name}) is missing!")
+                print("Run `python extract.py` first to extract the archives to /content/aic_data.")
+                sys.exit(1)
+
         feature_files = sorted(glob.glob(os.path.join(features_dir, "**", "*.npy"), recursive=True))
         if not feature_files:
-            print(f"❌ Error: No .npy feature files found in '{features_dir}'.")
-            return
+            print(f"❌ [CRITICAL ERROR]: No .npy feature files found in '{features_dir}'.")
+            sys.exit(1)
 
         print(f"Found {len(feature_files)} feature files. Building index on NVMe SSD...")
 

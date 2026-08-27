@@ -17,8 +17,8 @@ try:
 except ImportError:
     pass
 
-SOURCE_ZIPS_DIR = "/content/drive/MyDrive/AICBaseline_Zips"
-LOCAL_DATASET_DIR = "/content/AICBaseline"
+SOURCE_ZIPS_DIR = os.environ.get("AIC_ZIPS_DIR", "/content/drive/MyDrive/AICBaseline_Zips")
+LOCAL_DATASET_DIR = "/content/aic_data"
 
 os.makedirs(LOCAL_DATASET_DIR, exist_ok=True)
 
@@ -75,19 +75,38 @@ def flatten_category_folder(target_dir: str):
 
 
 def fix_all_nested_folders():
-    """Scans and flattens all dataset categories in /content/AICBaseline."""
-    print("🧹 Scanning and flattening any nested folders in /content/AICBaseline...")
+    """Scans and flattens all dataset categories in /content/aic_data."""
+    print("🧹 Scanning and flattening any nested folders in /content/aic_data...")
     for cat in ["keyframes", "objects", "clip-features", "map-keyframes", "media-info", "videos"]:
         cat_dir = os.path.join(LOCAL_DATASET_DIR, cat)
         flatten_category_folder(cat_dir)
     print("✅ All folders are now completely clean and flattened!\n")
 
 
+def validate_extracted_dataset(include_videos: bool = False):
+    """Validates that all essential extracted categories exist and are non-empty."""
+    print("🔍 Validating extracted dataset integrity in /content/aic_data...")
+    essential_categories = ["keyframes", "objects", "clip-features", "map-keyframes"]
+    if include_videos:
+        essential_categories.append("videos")
+
+    for cat in essential_categories:
+        cat_path = os.path.join(LOCAL_DATASET_DIR, cat)
+        if not os.path.exists(cat_path):
+            print(f"❌ [CRITICAL ERROR]: Category folder '{cat_path}' does not exist!")
+            sys.exit(1)
+        sub_items = os.listdir(cat_path)
+        if not sub_items:
+            print(f"❌ [CRITICAL ERROR]: Category folder '{cat_path}' is empty!")
+            sys.exit(1)
+        print(f"  • Category '{cat}': ✅ {len(sub_items)} items found.")
+    print("✅ All required dataset categories are verified and non-empty!\n")
+
+
 def extract_all_zips_to_local_ssd(include_videos: bool = False):
     """
-    Extracts essential dataset files to local Colab NVMe SSD in 2-3 minutes.
-    
-    :param include_videos: If False (recommended), skips extracting large 100GB+ raw MP4 videos.
+    Extracts all dataset archives from Google Drive to local SSD (/content/aic_data) in 2-3 minutes.
+    Auto-exits with code 1 if any critical error occurs.
     """
     print("=" * 70)
     print(" ⚡ ULTRA-FAST LOCAL SSD DATASET EXTRACTOR")
@@ -97,74 +116,67 @@ def extract_all_zips_to_local_ssd(include_videos: bool = False):
     print(f"🎥 Include Videos:   {include_videos} (Videos skipped by default to save 80GB+ disk)\n")
 
     if not os.path.exists(SOURCE_ZIPS_DIR):
-        print(f"❌ Error: Source directory '{SOURCE_ZIPS_DIR}' not found on Drive.")
-        return
+        print(f"❌ [CRITICAL ERROR]: Source directory '{SOURCE_ZIPS_DIR}' not found on Google Drive.")
+        print("Please verify the Google Drive path or set AIC_ZIPS_DIR environment variable.")
+        sys.exit(1)
 
-    # Find all zip files in AICBaseline_Zips
-    all_zip_paths = sorted(glob.glob(os.path.join(SOURCE_ZIPS_DIR, "*.zip")))
-    if not all_zip_paths:
-        print("⚠️ No .zip files found in AICBaseline_Zips folder.")
-        return
+    all_zips = sorted(glob.glob(os.path.join(SOURCE_ZIPS_DIR, "*.zip")) + glob.glob(os.path.join(SOURCE_ZIPS_DIR, "*.7z")))
+    if not all_zips:
+        print(f"❌ [CRITICAL ERROR]: No .zip or .7z files found in '{SOURCE_ZIPS_DIR}'.")
+        sys.exit(1)
 
-    # Filter out videos if include_videos is False
-    zip_paths = []
-    skipped_videos = 0
-    for zp in all_zip_paths:
-        cat = categorize_zip(os.path.basename(zp))
+    # Filter out video zips if not requested
+    target_zips = []
+    for z in all_zips:
+        cat = categorize_zip(os.path.basename(z))
         if cat == "videos" and not include_videos:
-            skipped_videos += 1
             continue
-        zip_paths.append(zp)
+        target_zips.append(z)
 
-    print(f"Found {len(zip_paths)} dataset archives to extract.")
-    if skipped_videos > 0:
-        print(f"💡 Skipped {skipped_videos} raw video archives (saves ~80GB of disk space).")
-    print()
+    print(f"Found {len(all_zips)} total zips. Extracting {len(target_zips)} essential zips to SSD...")
 
-    pbar = tqdm(zip_paths, desc="Total Extraction Progress", unit="archive")
     total_start = time.time()
-
-    for zip_path in pbar:
+    for zip_path in tqdm(target_zips, desc="Extracting Archives to Local SSD"):
         zip_name = os.path.basename(zip_path)
         category = categorize_zip(zip_name)
         target_dir = os.path.join(LOCAL_DATASET_DIR, category)
         os.makedirs(target_dir, exist_ok=True)
 
-        pbar.set_postfix({"Current": zip_name[:25], "Category": category})
-
-        # Temporary local zip path on NVMe SSD
-        temp_local_zip = os.path.join("/content", f"temp_{zip_name}")
+        temp_local_zip = os.path.join(LOCAL_DATASET_DIR, f"_temp_{zip_name}")
 
         try:
-            # 1. STREAM ZIP TO LOCAL SSD (~3-6 seconds)
+            # 1. STREAM ZIP TO LOCAL SSD
             t0 = time.time()
             shutil.copyfile(zip_path, temp_local_zip)
             copy_time = time.time() - t0
             zip_size_mb = os.path.getsize(temp_local_zip) / (1024 * 1024)
 
-            # 2. EXTRACT LOCALLY ON NVMe SSD (7z extraction in ~5-15 seconds)
+            # 2. EXTRACT LOCALLY ON NVMe SSD
             t1 = time.time()
             cmd = ['7z', 'x', temp_local_zip, f'-o{target_dir}', '-y', '-bso0', '-bsp0']
             res = subprocess.run(cmd)
             extract_time = time.time() - t1
 
             if res.returncode == 0:
-                # 3. AUTO-FLATTEN (Fixes any 'keyframes/keyframes/...' or 'objects/objects/...')
                 flatten_category_folder(target_dir)
                 tqdm.write(f"✅ {zip_name:<30} | {zip_size_mb:6.1f}MB | Copy: {copy_time:4.1f}s | Extract: {extract_time:4.1f}s -> '{category}/'")
             else:
-                tqdm.write(f"❌ Failed to extract {zip_name} (Code: {res.returncode})")
+                tqdm.write(f"❌ [CRITICAL ERROR]: Failed to extract {zip_name} (Code: {res.returncode})")
+                sys.exit(1)
 
         except Exception as e:
-            tqdm.write(f"❌ Error processing {zip_name}: {e}")
+            tqdm.write(f"❌ [CRITICAL ERROR] during processing of {zip_name}: {e}")
+            sys.exit(1)
 
         finally:
-            # 4. ALWAYS CLEAN UP LOCAL TEMP ZIP TO PREVENT DISK FULL
             if os.path.exists(temp_local_zip):
                 os.remove(temp_local_zip)
 
     # Final sweep to guarantee all folders are 100% flattened
     fix_all_nested_folders()
+
+    # Validate dataset integrity
+    validate_extracted_dataset(include_videos=include_videos)
 
     total_time = time.time() - total_start
     print("=" * 70)

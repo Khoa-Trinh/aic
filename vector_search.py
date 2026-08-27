@@ -1,4 +1,5 @@
 import os
+import sys
 import csv
 import json
 import faiss
@@ -25,25 +26,21 @@ class VectorKISearchEngine:
         - Instant Metadata Trash Cleaner (0ms)
         - Interactive Rocchio Relevance Feedback (Stage 0)
         """
-        if base_dir and os.path.exists(os.path.join(base_dir, "vector_index.faiss")):
-            self.base_dir = base_dir
-        elif os.path.exists("/content/AICBaseline/vector_index.faiss"):
-            self.base_dir = "/content/AICBaseline"
-        elif os.path.exists("/content/drive/MyDrive/AICBaseline/vector_index.faiss"):
-            self.base_dir = "/content/drive/MyDrive/AICBaseline"
-        else:
-            self.base_dir = base_dir or "/content/AICBaseline"
-
+        self.base_dir = base_dir or os.environ.get("AIC_BASE_DIR", "/content/aic_data")
         print(f"📁 Vector Engine Base Dir: {self.base_dir}")
         self.map_keyframes_cache = {}
         
         faiss_path = os.path.join(self.base_dir, "vector_index.faiss")
         meta_path = os.path.join(self.base_dir, "metadata.json")
 
-        if not os.path.exists(faiss_path) and os.path.exists("/content/drive/MyDrive/AICBaseline/vector_index.faiss"):
-            faiss_path = "/content/drive/MyDrive/AICBaseline/vector_index.faiss"
-        if not os.path.exists(meta_path) and os.path.exists("/content/drive/MyDrive/AICBaseline/metadata.json"):
-            meta_path = "/content/drive/MyDrive/AICBaseline/metadata.json"
+        if not os.path.exists(faiss_path):
+            print(f"❌ [CRITICAL ERROR]: FAISS index file not found at '{faiss_path}'!")
+            print("Run `python index.py` first to generate the index.")
+            sys.exit(1)
+        if not os.path.exists(meta_path):
+            print(f"❌ [CRITICAL ERROR]: Metadata JSON file not found at '{meta_path}'!")
+            print("Run `python index.py` first to generate the metadata.")
+            sys.exit(1)
 
         print(f"1. Loading FAISS index from '{faiss_path}'...")
         self.index = faiss.read_index(faiss_path)

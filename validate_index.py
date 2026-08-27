@@ -1,4 +1,5 @@
 import os
+import sys
 import glob
 import json
 import random
@@ -9,8 +10,7 @@ import faiss
 # ==========================================
 # CONFIGURATION
 # ==========================================
-# Base directories (checks local SSD copy first, then Drive)
-BASE_DIR = "/content/AICBaseline" if os.path.exists("/content/AICBaseline") else "/content/drive/MyDrive/AICBaseline"
+BASE_DIR = os.environ.get("AIC_LOCAL_DIR", "/content/aic_data")
 FAISS_PATH = os.path.join(BASE_DIR, "vector_index.faiss")
 META_PATH = os.path.join(BASE_DIR, "metadata.json")
 
@@ -36,11 +36,11 @@ def run_index_validation(num_samples: int = 15):
 
     # 1. Check file existence
     if not os.path.exists(FAISS_PATH):
-        print(f"❌ Error: FAISS index file not found at '{FAISS_PATH}'. Run index.py first.")
-        return
+        print(f"❌ [CRITICAL ERROR]: FAISS index file not found at '{FAISS_PATH}'. Run `python index.py` first.")
+        sys.exit(1)
     if not os.path.exists(META_PATH):
-        print(f"❌ Error: Metadata JSON file not found at '{META_PATH}'. Run index.py first.")
-        return
+        print(f"❌ [CRITICAL ERROR]: Metadata JSON file not found at '{META_PATH}'. Run `python index.py` first.")
+        sys.exit(1)
 
     # 2. Load FAISS index and Metadata
     print("⏳ Loading FAISS index and Metadata...")
@@ -58,6 +58,8 @@ def run_index_validation(num_samples: int = 15):
 
     # Check alignment
     if total_vectors != total_meta:
+        print(f"❌ [CRITICAL ERROR]: Vector count ({total_vectors}) does not match metadata count ({total_meta})!")
+        sys.exit(1)
         print(f"⚠️ MISMATCH: FAISS has {total_vectors} vectors but metadata has {total_meta} entries!")
     else:
         print("🎉 Vector count perfectly matches metadata count (1-to-1 mapping)!")
