@@ -1,6 +1,8 @@
+google-genai
 google-generativeai
 sentence-transformers
 faiss-cpu
 numpy
 torch
 torchvision
+pillow
