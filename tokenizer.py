@@ -19,9 +19,21 @@ class VideoQueryTokenizer:
     Tokenizer & Query Deconstruction Engine powered by Gemma 4 31B (gemma-4-31b-it).
     Extracts multi-aspect OR-queries, temporal event sequences (T-1, T0, T+1), and explicit negative rejection rules.
     """
-    def __init__(self, api_key: str = None, model_name: str = MODEL_ID):
+    def __init__(self, api_key: str = None, model_name: str = MODEL_ID, vocab_path: str = None):
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GENAI_API_KEY") or DEFAULT_GENAI_API_KEY
         self.model_name = model_name or MODEL_ID
+
+        # Try loading pre-extracted detector vocabulary
+        self.detector_vocab = []
+        for p in [vocab_path, "detector_vocabulary.json", "/content/aic_data/detector_vocabulary.json", "/content/drive/MyDrive/AICBaseline/detector_vocabulary.json"]:
+            if p and os.path.exists(p):
+                try:
+                    with open(p, "r", encoding="utf-8") as f:
+                        self.detector_vocab = json.load(f)
+                    print(f"📚 [Tokenizer] Loaded {len(self.detector_vocab)} canonical detector vocabulary classes from '{p}'")
+                    break
+                except Exception:
+                    pass
 
         if USE_NEW_SDK:
             self.client = genai.Client(api_key=self.api_key)
@@ -41,6 +53,7 @@ CRITICAL RULES:
   1. At least one SEATED/GROUND variation (e.g., 'people sitting on the ground stretching forward touching toes', 'seated hamstring stretch on the floor', 'people sitting on the ground reaching for toes').
   2. At least one STANDING/UPRIGHT variation (e.g., 'people standing and bending forward to touch toes').
 - DYNAMIC ADAPTATION: Adapt your output based on the "query_category". For cooking queries, "formation" means plate layout. For multi-scene queries (e.g., map changing to a dam), map the scene changes directly to the "temporal_sequence".
+- DETECTOR VOCABULARY ALIGNMENT: For "required_objects", ALWAYS use canonical OpenImages/COCO detector classes (e.g., use 'hat' or 'cap' instead of 'beanie', 'glasses' or 'sunglasses' instead of 'spectacles', 'car' or 'land vehicle' instead of 'sedan', 'skyscraper' or 'tower' or 'building' instead of 'highrise', 'tree' or 'plant' instead of 'bush', 'flower' instead of 'blossom', 'lantern' instead of 'lamp', 'mobile phone' instead of 'smartphone').
 
 Deconstruct the query into the following JSON schema:
 1. "query_category": Classify as "Human_Action", "Cooking_Process", "Animal_Nature", "Multi_Scene_Transition", or "Other".
@@ -55,7 +68,7 @@ Deconstruct the query into the following JSON schema:
    - BAD: "three people wearing red hats and one person with glasses"
    - GOOD: ["red hats", "red caps", "eyeglasses", "glasses"]
 6. "explicit_negative_rules": 3-4 strict "Reject if" rules for the Stage 3 VLM (put exact counts and constraints here, e.g. "Reject if fewer than 6 people", "Reject if not 3 red hats", "Reject if no glasses").
-7. "required_objects": Standard detector labels (e.g., ["person", "hat", "glasses"], ["pea", "squid", "pan"]).
+7. "required_objects": Standard canonical detector labels (e.g., ["person", "hat", "glasses"], ["pea", "squid", "pan"]).
 8. "min_person_count": Minimum people required (0 if none mentioned).
 
 EXAMPLE 1 (Human Action with Specific Attributes):

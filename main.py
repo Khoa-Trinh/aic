@@ -53,7 +53,11 @@ class EndToEndKISSystem:
         print(f" -> Base Data Directory: {base_dir}")
         self.base_dir = base_dir
         self.enable_vlm = enable_vlm
-        self.tokenizer = VideoQueryTokenizer(api_key=api_key, model_name=model_name)
+        self.tokenizer = VideoQueryTokenizer(
+            api_key=api_key,
+            model_name=model_name,
+            vocab_path=os.path.join(base_dir, "detector_vocabulary.json")
+        )
         self.search_engine = VectorKISearchEngine(base_dir=base_dir)
         
         if self.enable_vlm:

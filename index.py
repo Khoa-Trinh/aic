@@ -77,34 +77,36 @@ class FastAICDatasetIndexer:
         current_faiss_id = 0
 
         # Main progress bar for all video files
-        pbar = tqdm(feature_files, desc="Indexing Videos", unit="video")
+        self.unique_detector_entities = set()
 
-        for npy_path in pbar:
-            video_id = os.path.splitext(os.path.basename(npy_path))[0]
-            pbar.set_postfix({"Current Video": video_id})
-
-            # 1. Load CLIP features (.npy)
+        for fpath in tqdm(feature_files, desc="Indexing Video Keyframes"):
             try:
-                feats = np.load(npy_path).astype("float32")
+                feats = np.load(fpath).astype("float32")
             except Exception as e:
+                print(f"⚠️ Error loading feature file {fpath}: {e}")
                 continue
 
-            if len(feats.shape) == 1:
-                feats = np.expand_dims(feats, axis=0)
+            if feats.ndim != 2 or feats.shape[1] != self.dimension:
+                print(f"⚠️ Skipping {fpath}: Expected shape (N, {self.dimension}), got {feats.shape}")
+                continue
+
+            # Normalize features for Cosine Similarity (Inner Product)
             faiss.normalize_L2(feats)
             all_features.append(feats)
 
-            # 2. Load map-keyframe CSV (handles flat and nested layout)
-            csv_path = self._find_file(map_keyframes_dir, video_id, ".csv")
+            # Extract video_id from filename (e.g. 'L21_V001.npy' -> 'L21_V001')
+            video_id = os.path.splitext(os.path.basename(fpath))[0]
+
+            # 1. Locate map_keyframes CSV (flat or nested)
+            map_path = self._find_file(map_keyframes_dir, video_id, ".csv")
             map_df = None
-            if csv_path and os.path.exists(csv_path):
+            if map_path and os.path.exists(map_path):
                 try:
-                    map_df = pd.read_csv(csv_path)
-                    map_df.columns = [c.strip().lower() for c in map_df.columns]
+                    map_df = pd.read_csv(map_path)
                 except Exception:
                     pass
 
-            # 3. Load media-info JSON (handles flat and nested layout)
+            # 2. Locate media_info JSON (flat or nested)
             media_info_path = self._find_file(media_info_dir, video_id, ".json")
             video_title, watch_url = "", ""
             if media_info_path and os.path.exists(media_info_path):
@@ -116,13 +118,13 @@ class FastAICDatasetIndexer:
                 except Exception:
                     pass
 
-            # 4. Locate object JSON folder for this video (flat or nested)
+            # 3. Locate object JSON folder for this video (flat or nested)
             video_obj_dir = self._find_file(objects_dir, video_id, "")
             available_obj_files = set()
             if video_obj_dir and os.path.exists(video_obj_dir):
                 available_obj_files = set(os.listdir(video_obj_dir))
 
-            # 5. Process keyframes
+            # 4. Process keyframes
             num_keyframes = feats.shape[0]
             for row_idx in range(num_keyframes):
                 keyframe_n = row_idx + 1
@@ -149,6 +151,7 @@ class FastAICDatasetIndexer:
                                     if float(score) >= score_threshold:
                                         ent_clean = str(entity).strip().lower()
                                         detected_entities.append(ent_clean)
+                                        self.unique_detector_entities.add(ent_clean)
                             break
                         except Exception:
                             pass
@@ -163,15 +166,20 @@ class FastAICDatasetIndexer:
                     "pts_time": pts_time,
                     "title": video_title,
                     "watch_url": watch_url,
-                    "objects": list(set(detected_entities)),
+                    "objects": list(obj_counts.keys()),
                     "object_counts": obj_counts
                 }
                 current_faiss_id += 1
+
+        if not all_features:
+            print("❌ No valid features loaded.")
+            return
 
         print("\nStacking vectors into FAISS...")
         stacked_features = np.vstack(all_features)
         self.index.add(stacked_features)
         print(f"Done! {self.index.ntotal:,} total keyframe vectors indexed.")
+        print(f"🏷️ Extracted {len(self.unique_detector_entities)} unique canonical detector classes across dataset.")
 
     def save(self):
         print("\n" + "=" * 70)
@@ -181,11 +189,13 @@ class FastAICDatasetIndexer:
         # 1. Paths on Google Drive and Local SSD
         drive_index = f"{DRIVE_BASE}/vector_index.faiss"
         drive_meta = f"{DRIVE_BASE}/metadata.json"
+        drive_vocab = f"{DRIVE_BASE}/detector_vocabulary.json"
         local_index = f"{LOCAL_BASE}/vector_index.faiss"
         local_meta = f"{LOCAL_BASE}/metadata.json"
+        local_vocab = f"{LOCAL_BASE}/detector_vocabulary.json"
 
         # Explicitly remove old files to ensure a clean slate
-        for fpath in [drive_index, drive_meta, local_index, local_meta]:
+        for fpath in [drive_index, drive_meta, drive_vocab, local_index, local_meta, local_vocab]:
             if os.path.exists(fpath):
                 try:
                     os.remove(fpath)
@@ -200,13 +210,25 @@ class FastAICDatasetIndexer:
         with open(drive_meta, "w", encoding="utf-8") as f:
             json.dump(self.id_to_metadata, f)
 
+        vocab_list = sorted(list(getattr(self, 'unique_detector_entities', [])))
+        if vocab_list:
+            print(f" -> Saving detector vocabulary ({len(vocab_list)} classes) to Google Drive: '{drive_vocab}'...")
+            with open(drive_vocab, "w", encoding="utf-8") as f:
+                json.dump(vocab_list, f, indent=2)
+
         # 3. Save local copy on SSD for instant querying
         print(f" -> Caching local copy:                 '{local_index}'...")
         faiss.write_index(self.index, local_index)
         with open(local_meta, "w", encoding="utf-8") as f:
             json.dump(self.id_to_metadata, f)
+        if vocab_list:
+            with open(local_vocab, "w", encoding="utf-8") as f:
+                json.dump(vocab_list, f, indent=2)
+            # Also save to current directory for tokenizer
+            with open("detector_vocabulary.json", "w", encoding="utf-8") as f:
+                json.dump(vocab_list, f, indent=2)
 
-        print("\n🎉 Indexing Complete! Fresh FAISS index and metadata.json are saved.")
+        print("\n🎉 Indexing Complete! Fresh FAISS index, metadata.json, and detector_vocabulary.json are saved.")
 
 
 # ==========================================
