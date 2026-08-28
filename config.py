@@ -10,53 +10,50 @@ def list_kaggle_input_tree():
     lines = []
     for root, dirs, files in os.walk("/kaggle/input"):
         level = root.replace("/kaggle/input", "").count(os.sep)
-        if level > 3:
+        if level > 6:
             continue
         indent = "  " * level
         folder_name = os.path.basename(root) or "/kaggle/input"
         file_count = len(files)
-        lines.append(f"{indent}📂 {folder_name}/ ({file_count} files, {len(dirs)} subfolders)")
-    return "\n".join(lines[:30])
+        lines.append(f"{indent}📂 {folder_name}/ ({file_count} files, {len(dirs)} subfolders) -> {root}")
+    return "\n".join(lines[:40])
 
 
 def find_component_path(candidate_names: list, required: bool = True) -> str:
     """
-    Locates a specific dataset component folder (e.g. clip-features, map-keyframes)
-    by searching across Kaggle inputs, Colab paths, and environment variables.
+    Deep recursive, case-insensitive finder for dataset components across Kaggle, Colab, Drive, and local dirs.
+    Handles arbitrary directory nesting (e.g. /kaggle/input/datasets/nguynhuyds/aic-dataset/...).
     """
-    # 1. Check custom environment variable
+    # 1. Check custom environment variables first
     for name in candidate_names:
         env_key = f"AIC_{name.upper().replace('-', '_')}_DIR"
         env_val = os.environ.get(env_key)
         if env_val and os.path.exists(env_val):
             return env_val
 
-    # 2. Check Kaggle mounted datasets (searching up to 3 levels deep)
+    # 2. Candidate root search paths
+    search_roots = []
     if os.path.exists("/kaggle/input"):
-        for name in candidate_names:
-            # Direct check e.g. /kaggle/input/clip-features or /kaggle/input/aicbaseline/clip-features
-            matches = glob.glob(f"/kaggle/input/**/{name}", recursive=True)
-            for m in matches:
-                if os.path.isdir(m) and (len(os.listdir(m)) > 0 or not required):
-                    return m
+        search_roots.append("/kaggle/input")
+    if os.environ.get("AIC_BASE_DIR") and os.path.exists(os.environ.get("AIC_BASE_DIR")):
+        search_roots.append(os.environ.get("AIC_BASE_DIR"))
+    for extra in ["/content/aic_data", "/content/AICBaseline", "/content/drive/MyDrive/AICBaseline", "/kaggle/working", "."]:
+        if os.path.exists(extra) and extra not in search_roots:
+            search_roots.append(extra)
 
-    # 3. Check Colab and local directories
-    search_roots = [
-        os.environ.get("AIC_BASE_DIR", ""),
-        "/content/aic_data",
-        "/content/AICBaseline",
-        "/content/drive/MyDrive/AICBaseline",
-        "/kaggle/working",
-        "."
-    ]
+    clean_candidates = [c.lower().replace("_", "").replace("-", "") for c in candidate_names]
 
-    for root in search_roots:
-        if not root or not os.path.exists(root):
-            continue
-        for name in candidate_names:
-            candidate_path = os.path.join(root, name)
-            if os.path.exists(candidate_path) and os.path.isdir(candidate_path):
-                return candidate_path
+    # 3. Deep search with os.walk (no depth limit)
+    for root_dir in search_roots:
+        for dirpath, dirnames, filenames in os.walk(root_dir):
+            folder_base = os.path.basename(dirpath).lower()
+            folder_clean = folder_base.replace("_", "").replace("-", "")
+
+            for c_clean, orig_name in zip(clean_candidates, candidate_names):
+                if folder_clean == c_clean or folder_base == orig_name.lower():
+                    # Must contain files or subfolders unless not required
+                    if len(filenames) > 0 or len(dirnames) > 0 or not required:
+                        return dirpath
 
     return None
 
@@ -72,9 +69,6 @@ def get_base_dir() -> str:
         return os.path.dirname(feat_dir)
 
     if os.path.exists("/kaggle/input"):
-        subdirs = [d for d in glob.glob("/kaggle/input/*") if os.path.isdir(d)]
-        if len(subdirs) == 1:
-            return subdirs[0]
         return "/kaggle/input"
 
     for candidate in ["/content/aic_data", "/content/AICBaseline", "/content/drive/MyDrive/AICBaseline"]:
