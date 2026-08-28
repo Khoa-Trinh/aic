@@ -466,6 +466,11 @@ class VectorKISearchEngine:
                 elif total_people >= 4:
                     score *= 1.10
 
+            # Spatial Geometry & Lineup Layout Boosting (Bounding Boxes)
+            spatial_info = meta.get("spatial_info", {})
+            if spatial_info.get("people_in_row") and (min_people >= 4 or any("row" in f or "line" in f for f in formation_queries)):
+                score *= 1.15  # Verified horizontal lineup of people (+15%)
+
             # Asymmetric Media-Info Text Boost (title, author, keywords)
             v_info = self.video_info_map.get(vid, {})
             v_title = v_info.get("title") or meta.get("title", "")

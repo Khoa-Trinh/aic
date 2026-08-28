@@ -151,8 +151,12 @@ class FastAICDatasetIndexer:
                     if p_col: pts_time = float(row[p_col])
                     if f_col: frame_idx = int(row[f_col])
 
-                # Read object JSON
+                # Read object JSON & Bounding Box Spatial Layout
                 detected_entities = []
+                salient_entities = []
+                person_x_centers = []
+                person_synonyms = {"person", "man", "woman", "boy", "girl", "human body"}
+
                 for pad_name in [f"{keyframe_n:03d}.json", f"{keyframe_n}.json", f"{keyframe_n:04d}.json"]:
                     if pad_name in available_obj_files:
                         try:
@@ -160,17 +164,47 @@ class FastAICDatasetIndexer:
                                 obj_data = json.load(f)
                                 scores = obj_data.get("detection_scores", [])
                                 entities = obj_data.get("detection_class_entities", [])
-                                for entity, score in zip(entities, scores):
-                                    if float(score) >= score_threshold:
+                                boxes = obj_data.get("detection_boxes", [])
+
+                                for i, (entity, score) in enumerate(zip(entities, scores)):
+                                    s_val = float(score)
+                                    if s_val >= score_threshold:
                                         ent_clean = str(entity).strip().lower()
+                                        
+                                        # Bounding Box Area & Center Geometry
+                                        box = [float(c) for c in boxes[i]] if i < len(boxes) else [0.0, 0.0, 1.0, 1.0]
+                                        ymin, xmin, ymax, xmax = box
+                                        area = max(0.0, (ymax - ymin) * (xmax - xmin))
+                                        center_x = (xmin + xmax) / 2.0
+
+                                        # Skip sub-1% pixel noise unless confidence is very high
+                                        if area < 0.01 and s_val < 0.35:
+                                            continue
+
                                         detected_entities.append(ent_clean)
                                         self.unique_detector_entities.add(ent_clean)
+
+                                        # Salient foreground objects (area >= 3% of frame)
+                                        if area >= 0.03:
+                                            salient_entities.append(ent_clean)
+
+                                        # Track person horizontal spacing for row/lineup detection
+                                        if ent_clean in person_synonyms and area >= 0.015:
+                                            person_x_centers.append(center_x)
                             break
                         except Exception:
                             pass
 
-                # Store both unique objects list and detailed counts
+                # Detect if people are arranged in a horizontal row
+                people_in_row = False
+                person_span = 0.0
+                if len(person_x_centers) >= 4:
+                    person_span = max(person_x_centers) - min(person_x_centers)
+                    if person_span >= 0.50:
+                        people_in_row = True
+
                 obj_counts = dict(Counter(detected_entities))
+                salient_counts = dict(Counter(salient_entities))
 
                 self.id_to_metadata[current_faiss_id] = {
                     "video_id": video_id,
@@ -181,7 +215,13 @@ class FastAICDatasetIndexer:
                     "author": video_author,
                     "watch_url": watch_url,
                     "objects": list(obj_counts.keys()),
-                    "object_counts": obj_counts
+                    "object_counts": obj_counts,
+                    "spatial_info": {
+                        "people_in_row": people_in_row,
+                        "person_span": float(person_span),
+                        "salient_objects": list(salient_counts.keys()),
+                        "salient_counts": salient_counts
+                    }
                 }
                 current_faiss_id += 1
 
