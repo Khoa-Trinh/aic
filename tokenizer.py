@@ -10,6 +10,8 @@ except ImportError:
     import google.generativeai as genai
     USE_NEW_SDK = False
 
+from config import get_base_dir, get_output_dir
+
 DEFAULT_GENAI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 MODEL_ID = "gemma-4-31b-it"
 
@@ -23,9 +25,18 @@ class VideoQueryTokenizer:
         self.api_key = api_key or os.environ.get("GEMINI_API_KEY") or os.environ.get("GENAI_API_KEY") or DEFAULT_GENAI_API_KEY
         self.model_name = model_name or MODEL_ID
 
-        # Try loading pre-extracted detector vocabulary
+        # Try loading pre-extracted detector vocabulary across Kaggle, Colab, local
         self.detector_vocab = []
-        for p in [vocab_path, "detector_vocabulary.json", "/content/aic_data/detector_vocabulary.json", "/content/drive/MyDrive/AICBaseline/detector_vocabulary.json"]:
+        possible_vocab_paths = [
+            vocab_path,
+            os.path.join(get_output_dir(), "detector_vocabulary.json"),
+            os.path.join(get_base_dir(), "detector_vocabulary.json"),
+            "detector_vocabulary.json",
+            "/kaggle/working/detector_vocabulary.json",
+            "/content/aic_data/detector_vocabulary.json",
+            "/content/drive/MyDrive/AICBaseline/detector_vocabulary.json"
+        ]
+        for p in possible_vocab_paths:
             if p and os.path.exists(p):
                 try:
                     with open(p, "r", encoding="utf-8") as f:

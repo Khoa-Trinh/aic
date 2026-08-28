@@ -7,12 +7,33 @@ import numpy as np
 import pandas as pd
 import faiss
 
+from config import get_base_dir, get_output_dir
+
 # ==========================================
 # CONFIGURATION
 # ==========================================
-BASE_DIR = os.environ.get("AIC_LOCAL_DIR", "/content/aic_data")
-FAISS_PATH = os.path.join(BASE_DIR, "vector_index.faiss")
-META_PATH = os.path.join(BASE_DIR, "metadata.json")
+BASE_DIR = get_base_dir()
+OUTPUT_DIR = get_output_dir()
+
+# Search across output dir, base dir, kaggle working
+candidates_to_check = [
+    OUTPUT_DIR,
+    BASE_DIR,
+    "/kaggle/working",
+    "/content/aic_data",
+    "/content/drive/MyDrive/AICBaseline",
+    "."
+]
+
+FAISS_PATH = None
+META_PATH = None
+for p in candidates_to_check:
+    if not p or not os.path.exists(p):
+        continue
+    if not FAISS_PATH and os.path.exists(os.path.join(p, "vector_index.faiss")):
+        FAISS_PATH = os.path.join(p, "vector_index.faiss")
+    if not META_PATH and os.path.exists(os.path.join(p, "metadata.json")):
+        META_PATH = os.path.join(p, "metadata.json")
 
 
 def find_file(base_folder: str, video_id: str, extension: str = ""):
@@ -35,11 +56,11 @@ def run_index_validation(num_samples: int = 15):
     print(f"📄 Metadata JSON Path:   {META_PATH}\n")
 
     # 1. Check file existence
-    if not os.path.exists(FAISS_PATH):
-        print(f"❌ [CRITICAL ERROR]: FAISS index file not found at '{FAISS_PATH}'. Run `python index.py` first.")
+    if not FAISS_PATH or not os.path.exists(FAISS_PATH):
+        print(f"❌ [CRITICAL ERROR]: FAISS index file 'vector_index.faiss' not found. Run `python index.py` first.")
         sys.exit(1)
-    if not os.path.exists(META_PATH):
-        print(f"❌ [CRITICAL ERROR]: Metadata JSON file not found at '{META_PATH}'. Run `python index.py` first.")
+    if not META_PATH or not os.path.exists(META_PATH):
+        print(f"❌ [CRITICAL ERROR]: Metadata JSON file 'metadata.json' not found. Run `python index.py` first.")
         sys.exit(1)
 
     # 2. Load FAISS index and Metadata

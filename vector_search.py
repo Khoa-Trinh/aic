@@ -5,6 +5,7 @@ import json
 import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
+from config import get_base_dir, get_output_dir
 
 
 def format_timestamp(seconds: float) -> str:
@@ -64,19 +65,41 @@ class VectorKISearchEngine:
         - Instant Metadata Trash Cleaner (0ms)
         - Interactive Rocchio Relevance Feedback (Stage 0)
         """
-        self.base_dir = base_dir or os.environ.get("AIC_BASE_DIR", "/content/aic_data")
+        self.base_dir = base_dir or get_base_dir()
         print(f"📁 Vector Engine Base Dir: {self.base_dir}")
         self.map_keyframes_cache = {}
         
-        faiss_path = os.path.join(self.base_dir, "vector_index.faiss")
-        meta_path = os.path.join(self.base_dir, "metadata.json")
+        # Check all possible locations for FAISS index and metadata
+        candidates_to_check = [
+            get_output_dir(),
+            self.base_dir,
+            get_base_dir(),
+            "/kaggle/working",
+            "/content/aic_data",
+            "/content/drive/MyDrive/AICBaseline",
+            "."
+        ]
 
-        if not os.path.exists(faiss_path):
-            print(f"❌ [CRITICAL ERROR]: FAISS index file not found at '{faiss_path}'!")
+        faiss_path = None
+        meta_path = None
+        vinfo_path = None
+
+        for p in candidates_to_check:
+            if not p or not os.path.exists(p):
+                continue
+            if not faiss_path and os.path.exists(os.path.join(p, "vector_index.faiss")):
+                faiss_path = os.path.join(p, "vector_index.faiss")
+            if not meta_path and os.path.exists(os.path.join(p, "metadata.json")):
+                meta_path = os.path.join(p, "metadata.json")
+            if not vinfo_path and os.path.exists(os.path.join(p, "video_info_map.json")):
+                vinfo_path = os.path.join(p, "video_info_map.json")
+
+        if not faiss_path or not os.path.exists(faiss_path):
+            print(f"❌ [CRITICAL ERROR]: FAISS index file 'vector_index.faiss' not found in any search path ({candidates_to_check})!")
             print("Run `python index.py` first to generate the index.")
             sys.exit(1)
-        if not os.path.exists(meta_path):
-            print(f"❌ [CRITICAL ERROR]: Metadata JSON file not found at '{meta_path}'!")
+        if not meta_path or not os.path.exists(meta_path):
+            print(f"❌ [CRITICAL ERROR]: Metadata JSON file 'metadata.json' not found in any search path ({candidates_to_check})!")
             print("Run `python index.py` first to generate the metadata.")
             sys.exit(1)
 
@@ -89,8 +112,7 @@ class VectorKISearchEngine:
 
         # Load video info map for media-info text boosting
         self.video_info_map = {}
-        vinfo_path = os.path.join(self.base_dir, "video_info_map.json")
-        if os.path.exists(vinfo_path):
+        if vinfo_path and os.path.exists(vinfo_path):
             try:
                 with open(vinfo_path, "r", encoding="utf-8") as f:
                     self.video_info_map = json.load(f)

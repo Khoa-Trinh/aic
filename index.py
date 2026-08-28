@@ -9,14 +9,17 @@ import pandas as pd
 import faiss
 from tqdm.auto import tqdm
 
+from config import get_base_dir, get_output_dir
+
 # ==========================================
 # PATH CONFIGURATION
 # ==========================================
-LOCAL_BASE = os.environ.get("AIC_LOCAL_DIR", "/content/aic_data")
+LOCAL_BASE = get_base_dir()
+OUTPUT_BASE = get_output_dir()
 DRIVE_BASE = os.environ.get("AIC_DRIVE_DIR", "/content/drive/MyDrive/AICBaseline")
 
 # Ensure destination folders exist
-os.makedirs(LOCAL_BASE, exist_ok=True)
+os.makedirs(OUTPUT_BASE, exist_ok=True)
 if os.path.exists("/content/drive/MyDrive"):
     os.makedirs(DRIVE_BASE, exist_ok=True)
 
@@ -240,15 +243,15 @@ class FastAICDatasetIndexer:
         print(" 💾 SAVING FAISS INDEX & METADATA (OVERWRITING OLD VERSIONS)")
         print("=" * 70)
 
-        # 1. Paths on Google Drive and Local SSD
+        # 1. Paths on Google Drive and Local SSD / Kaggle Working Dir
         drive_index = f"{DRIVE_BASE}/vector_index.faiss"
         drive_meta = f"{DRIVE_BASE}/metadata.json"
         drive_vocab = f"{DRIVE_BASE}/detector_vocabulary.json"
         drive_vinfo = f"{DRIVE_BASE}/video_info_map.json"
-        local_index = f"{LOCAL_BASE}/vector_index.faiss"
-        local_meta = f"{LOCAL_BASE}/metadata.json"
-        local_vocab = f"{LOCAL_BASE}/detector_vocabulary.json"
-        local_vinfo = f"{LOCAL_BASE}/video_info_map.json"
+        local_index = f"{OUTPUT_BASE}/vector_index.faiss"
+        local_meta = f"{OUTPUT_BASE}/metadata.json"
+        local_vocab = f"{OUTPUT_BASE}/detector_vocabulary.json"
+        local_vinfo = f"{OUTPUT_BASE}/video_info_map.json"
 
         # Explicitly remove old files to ensure a clean slate
         for fpath in [drive_index, drive_meta, drive_vocab, drive_vinfo, local_index, local_meta, local_vocab, local_vinfo]:

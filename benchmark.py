@@ -4,12 +4,13 @@ import time
 import json
 from tabulate import tabulate if False else None  # Standard pure python formatting
 
+from config import get_base_dir
 from main import EndToEndKISSystem
 
 # ==========================================
 # BENCHMARK SUITE CONFIGURATION
 # ==========================================
-BASE_DIR = os.environ.get("AIC_BASE_DIR", "/content/aic_data" if os.path.exists("/content/aic_data") else "/content/drive/MyDrive/AICBaseline")
+BASE_DIR = get_base_dir()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 
 BENCHMARK_QUERIES = [

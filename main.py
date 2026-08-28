@@ -20,13 +20,14 @@ if CURRENT_DIR not in sys.path:
     sys.path.insert(0, CURRENT_DIR)
 
 # Import modules
+from config import get_base_dir
 from tokenizer import VideoQueryTokenizer
 from vector_search import VectorKISearchEngine, format_timestamp
 from vlm_reranker import VLMReRanker
 
 
 def display_frame_preview(f_path: str, width: int = 340):
-    """Renders the image preview directly inside Google Colab notebook cells."""
+    """Renders the image preview directly inside Google Colab / Kaggle notebook cells."""
     if HAS_IPYTHON:
         if os.path.exists(f_path):
             display(IPImage(filename=f_path, width=width))
@@ -44,14 +45,14 @@ class EndToEndKISSystem:
     """
     def __init__(
         self,
-        base_dir: str = "/content/aic_data",
+        base_dir: str = None,
         api_key: str = None,
         model_name: str = "gemma-4-31b-it",
         enable_vlm: bool = True
     ):
+        self.base_dir = base_dir or get_base_dir()
         print("🔧 Initializing SOTA Multimodal KIS System...")
-        print(f" -> Base Data Directory: {base_dir}")
-        self.base_dir = base_dir
+        print(f" -> Base Data Directory: {self.base_dir}")
         self.enable_vlm = enable_vlm
         self.tokenizer = VideoQueryTokenizer(
             api_key=api_key,
