@@ -248,49 +248,51 @@ class FastAICDatasetIndexer:
         print(" 💾 SAVING FAISS INDEX & METADATA (OVERWRITING OLD VERSIONS)")
         print("=" * 70)
 
-        # 1. Paths on Google Drive and Local SSD / Kaggle Working Dir
-        drive_index = f"{DRIVE_BASE}/vector_index.faiss"
-        drive_meta = f"{DRIVE_BASE}/metadata.json"
-        drive_vocab = f"{DRIVE_BASE}/detector_vocabulary.json"
-        drive_vinfo = f"{DRIVE_BASE}/video_info_map.json"
+        # 1. Paths on Output Directory (Kaggle Working / Local SSD)
         local_index = f"{OUTPUT_BASE}/vector_index.faiss"
         local_meta = f"{OUTPUT_BASE}/metadata.json"
         local_vocab = f"{OUTPUT_BASE}/detector_vocabulary.json"
         local_vinfo = f"{OUTPUT_BASE}/video_info_map.json"
 
         # Explicitly remove old files to ensure a clean slate
-        for fpath in [drive_index, drive_meta, drive_vocab, drive_vinfo, local_index, local_meta, local_vocab, local_vinfo]:
+        for fpath in [local_index, local_meta, local_vocab, local_vinfo]:
             if os.path.exists(fpath):
                 try:
                     os.remove(fpath)
                 except Exception:
                     pass
 
-        # 2. Save directly to Google Drive (Permanent Cloud Storage)
-        print(f" -> Saving clean index to Google Drive: '{drive_index}'...")
-        faiss.write_index(self.index, drive_index)
-        
-        print(f" -> Saving clean meta to Google Drive:  '{drive_meta}'...")
-        with open(drive_meta, "w", encoding="utf-8") as f:
+        # 2. Save local copy on SSD (/kaggle/working/ or /content/aic_data/)
+        print(f" -> Saving FAISS index:             '{local_index}'...")
+        faiss.write_index(self.index, local_index)
+
+        print(f" -> Saving metadata JSON:           '{local_meta}'...")
+        with open(local_meta, "w", encoding="utf-8") as f:
             json.dump(self.id_to_metadata, f)
 
         vinfo_map = getattr(self, 'video_info_map', {})
         if vinfo_map:
-            print(f" -> Saving video metadata map ({len(vinfo_map)} videos) to Google Drive: '{drive_vinfo}'...")
-            with open(drive_vinfo, "w", encoding="utf-8") as f:
+            print(f" -> Saving video metadata map:      '{local_vinfo}'...")
+            with open(local_vinfo, "w", encoding="utf-8") as f:
                 json.dump(vinfo_map, f, indent=2)
 
         vocab_list = sorted(list(getattr(self, 'unique_detector_entities', [])))
         if vocab_list:
-            print(f" -> Saving detector vocabulary ({len(vocab_list)} classes) to Google Drive: '{drive_vocab}'...")
-            with open(drive_vocab, "w", encoding="utf-8") as f:
+            print(f" -> Saving detector vocabulary:     '{local_vocab}'...")
+            with open(local_vocab, "w", encoding="utf-8") as f:
+                json.dump(vocab_list, f, indent=2)
+            with open("detector_vocabulary.json", "w", encoding="utf-8") as f:
                 json.dump(vocab_list, f, indent=2)
 
-        # 3. Save local copy on SSD for instant querying
-        print(f" -> Caching local copy:                 '{local_index}'...")
-        faiss.write_index(self.index, local_index)
-        with open(local_meta, "w", encoding="utf-8") as f:
-            json.dump(self.id_to_metadata, f)
+        # 3. Optional Google Drive backup (if mounted)
+        if os.path.exists("/content/drive/MyDrive") and os.path.exists(DRIVE_BASE):
+            print(f" -> Backing up index to Google Drive: '{DRIVE_BASE}'...")
+            try:
+                faiss.write_index(self.index, f"{DRIVE_BASE}/vector_index.faiss")
+                with open(f"{DRIVE_BASE}/metadata.json", "w", encoding="utf-8") as f:
+                    json.dump(self.id_to_metadata, f)
+            except Exception:
+                pass
         if vinfo_map:
             with open(local_vinfo, "w", encoding="utf-8") as f:
                 json.dump(vinfo_map, f, indent=2)

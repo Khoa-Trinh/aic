@@ -33,8 +33,7 @@ class VideoQueryTokenizer:
             os.path.join(get_base_dir(), "detector_vocabulary.json"),
             "detector_vocabulary.json",
             "/kaggle/working/detector_vocabulary.json",
-            "/content/aic_data/detector_vocabulary.json",
-            "/content/drive/MyDrive/AICBaseline/detector_vocabulary.json"
+            "/content/aic_data/detector_vocabulary.json"
         ]
         for p in possible_vocab_paths:
             if p and os.path.exists(p):

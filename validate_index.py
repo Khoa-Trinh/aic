@@ -21,7 +21,6 @@ candidates_to_check = [
     BASE_DIR,
     "/kaggle/working",
     "/content/aic_data",
-    "/content/drive/MyDrive/AICBaseline",
     "."
 ]
 

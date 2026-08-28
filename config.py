@@ -37,7 +37,7 @@ def find_component_path(candidate_names: list, required: bool = True) -> str:
         search_roots.append("/kaggle/input")
     if os.environ.get("AIC_BASE_DIR") and os.path.exists(os.environ.get("AIC_BASE_DIR")):
         search_roots.append(os.environ.get("AIC_BASE_DIR"))
-    for extra in ["/content/aic_data", "/content/AICBaseline", "/content/drive/MyDrive/AICBaseline", "/kaggle/working", "."]:
+    for extra in ["/content/aic_data", "/kaggle/working"]:
         if os.path.exists(extra) and extra not in search_roots:
             search_roots.append(extra)
 
@@ -71,7 +71,7 @@ def get_base_dir() -> str:
     if os.path.exists("/kaggle/input"):
         return "/kaggle/input"
 
-    for candidate in ["/content/aic_data", "/content/AICBaseline", "/content/drive/MyDrive/AICBaseline"]:
+    for candidate in ["/content/aic_data", "/kaggle/working"]:
         if os.path.exists(candidate):
             return candidate
 

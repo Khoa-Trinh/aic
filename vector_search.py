@@ -76,7 +76,6 @@ class VectorKISearchEngine:
             get_base_dir(),
             "/kaggle/working",
             "/content/aic_data",
-            "/content/drive/MyDrive/AICBaseline",
             "."
         ]
 
@@ -144,9 +143,8 @@ class VectorKISearchEngine:
         possible_dirs = [
             self.map_keyframes_dir,
             os.path.join(self.base_dir, "map-keyframes"),
-            "/kaggle/input/map-keyframes",
-            "/content/AICBaseline/map-keyframes",
-            "/content/drive/MyDrive/AICBaseline/map-keyframes",
+            "/kaggle/input",
+            "/content/aic_data",
         ]
         
         possible_files = []
@@ -197,7 +195,7 @@ class VectorKISearchEngine:
 
     def _resolve_video_path(self, vid: str) -> str:
         batch = vid.split('_')[0] if '_' in vid else ''
-        candidate_bases = [self.videos_dir, os.path.join(self.base_dir, "videos"), self.base_dir, "/content/AICBaseline", "/content/drive/MyDrive/AICBaseline"]
+        candidate_bases = [self.videos_dir, os.path.join(self.base_dir, "videos"), self.base_dir, "/content/aic_data", "/kaggle/working"]
 
         for b_dir in candidate_bases:
             if not b_dir or not os.path.exists(b_dir): continue
@@ -210,8 +208,8 @@ class VectorKISearchEngine:
             if os.path.exists(p_flat): return p_flat
 
         if batch:
-            return f"/content/drive/MyDrive/AICBaseline/videos/{batch}/{vid}.mp4"
-        return f"/content/drive/MyDrive/AICBaseline/videos/{vid}.mp4"
+            return f"{self.base_dir}/videos/{batch}/{vid}.mp4"
+        return f"{self.base_dir}/videos/{vid}.mp4"
 
     def _resolve_frame_path(self, vid: str, frame_idx, pts_time: float):
         batch = vid.split('_')[0] if '_' in vid else ''
@@ -231,7 +229,7 @@ class VectorKISearchEngine:
                 closest_pts = min(mapping["by_pts"].keys(), key=lambda p: abs(p - pts_time))
                 keyframe_n = mapping["by_pts"][closest_pts]
 
-        candidate_bases = [self.keyframes_dir, os.path.join(self.base_dir, "keyframes"), "/content/AICBaseline", self.base_dir, "/content/drive/MyDrive/AICBaseline"]
+        candidate_bases = [self.keyframes_dir, os.path.join(self.base_dir, "keyframes"), self.base_dir, "/content/aic_data", "/kaggle/working"]
         keyframe_dirs = []
         for b_dir in candidate_bases:
             if b_dir and os.path.exists(b_dir):
