@@ -131,6 +131,10 @@ class VectorKISearchEngine:
         for vid in self.video_timelines:
             self.video_timelines[vid].sort(key=lambda x: x[0])
             
+        self.map_keyframes_dir = find_component_path(["map-keyframes", "map_keyframes", "map"], required=False)
+        self.keyframes_dir = find_component_path(["keyframes", "keyframe"], required=False)
+        self.videos_dir = find_component_path(["videos", "video"], required=False)
+
         print(f"3. Loading English CLIP Model (openai/clip-vit-base-patch32)...")
         self.text_model = SentenceTransformer('openai/clip-vit-base-patch32')
         print(f"✅ Fast Vector Engine Ready ({self.index.ntotal:,} vectors, {len(self.video_timelines):,} videos)!\n")
@@ -138,14 +142,16 @@ class VectorKISearchEngine:
     def _load_map_keyframes(self, vid: str):
         batch = vid.split('_')[0] if '_' in vid else ''
         possible_dirs = [
+            self.map_keyframes_dir,
             os.path.join(self.base_dir, "map-keyframes"),
+            "/kaggle/input/map-keyframes",
             "/content/AICBaseline/map-keyframes",
             "/content/drive/MyDrive/AICBaseline/map-keyframes",
         ]
         
         possible_files = []
         for m_dir in possible_dirs:
-            if os.path.exists(m_dir):
+            if m_dir and os.path.exists(m_dir):
                 possible_files.extend([
                     os.path.join(m_dir, f"{vid}.csv"),
                     os.path.join(m_dir, batch, f"{vid}.csv") if batch else "",
@@ -191,16 +197,16 @@ class VectorKISearchEngine:
 
     def _resolve_video_path(self, vid: str) -> str:
         batch = vid.split('_')[0] if '_' in vid else ''
-        candidate_bases = [self.base_dir, "/content/AICBaseline", "/content/drive/MyDrive/AICBaseline"]
+        candidate_bases = [self.videos_dir, os.path.join(self.base_dir, "videos"), self.base_dir, "/content/AICBaseline", "/content/drive/MyDrive/AICBaseline"]
 
         for b_dir in candidate_bases:
-            if not os.path.exists(b_dir): continue
+            if not b_dir or not os.path.exists(b_dir): continue
             if batch:
-                p_mp4 = os.path.join(b_dir, "videos", batch, f"{vid}.mp4").replace("\\", "/")
+                p_mp4 = os.path.join(b_dir, batch, f"{vid}.mp4").replace("\\", "/")
                 if os.path.exists(p_mp4): return p_mp4
-                p_webm = os.path.join(b_dir, "videos", batch, f"{vid}.webm").replace("\\", "/")
+                p_webm = os.path.join(b_dir, batch, f"{vid}.webm").replace("\\", "/")
                 if os.path.exists(p_webm): return p_webm
-            p_flat = os.path.join(b_dir, "videos", f"{vid}.mp4").replace("\\", "/")
+            p_flat = os.path.join(b_dir, f"{vid}.mp4").replace("\\", "/")
             if os.path.exists(p_flat): return p_flat
 
         if batch:
@@ -225,12 +231,14 @@ class VectorKISearchEngine:
                 closest_pts = min(mapping["by_pts"].keys(), key=lambda p: abs(p - pts_time))
                 keyframe_n = mapping["by_pts"][closest_pts]
 
-        candidate_bases = ["/content/AICBaseline", self.base_dir, "/content/drive/MyDrive/AICBaseline"]
+        candidate_bases = [self.keyframes_dir, os.path.join(self.base_dir, "keyframes"), "/content/AICBaseline", self.base_dir, "/content/drive/MyDrive/AICBaseline"]
         keyframe_dirs = []
         for b_dir in candidate_bases:
-            if os.path.exists(b_dir):
+            if b_dir and os.path.exists(b_dir):
+                keyframe_dirs.append(os.path.join(b_dir, vid).replace("\\", "/"))
                 keyframe_dirs.append(os.path.join(b_dir, "keyframes", vid).replace("\\", "/"))
                 if batch:
+                    keyframe_dirs.append(os.path.join(b_dir, batch, vid).replace("\\", "/"))
                     keyframe_dirs.append(os.path.join(b_dir, "keyframes", batch, vid).replace("\\", "/"))
 
         for k_dir in keyframe_dirs:
@@ -258,9 +266,9 @@ class VectorKISearchEngine:
         except ValueError:
             pad = str(target_val)
 
-        if os.path.exists(f"/content/AICBaseline/keyframes/{vid}"):
-            return f"/content/AICBaseline/keyframes/{vid}/{pad}.jpg", pad
-        return f"/content/drive/MyDrive/AICBaseline/keyframes/{vid}/{pad}.jpg", pad
+        if self.keyframes_dir and os.path.exists(os.path.join(self.keyframes_dir, vid)):
+            return f"{self.keyframes_dir}/{vid}/{pad}.jpg", pad
+        return f"{self.base_dir}/keyframes/{vid}/{pad}.jpg", pad
 
     def encode_queries(self, queries: list):
         valid_queries = [q.strip() for q in queries if q and isinstance(q, str) and q.strip()]

@@ -9,7 +9,7 @@ import pandas as pd
 import faiss
 from tqdm.auto import tqdm
 
-from config import get_base_dir, get_output_dir
+from config import get_base_dir, get_output_dir, get_dataset_layout, list_kaggle_input_tree
 
 # ==========================================
 # PATH CONFIGURATION
@@ -35,6 +35,8 @@ class FastAICDatasetIndexer:
 
     def _find_file(self, base_folder: str, video_id: str, extension: str = ""):
         """Finds file path whether stored in flat or batch-nested directory."""
+        if not base_folder or not os.path.exists(base_folder):
+            return None
         batch = video_id.split('_')[0] if '_' in video_id else ''
         
         # 1. Flat check: base/video_id.ext or base/video_id
@@ -63,10 +65,13 @@ class FastAICDatasetIndexer:
         print(f"📁 Objects Dir:       {objects_dir}")
         print(f"📁 Media Info Dir:    {media_info_dir}\n")
 
-        for d_name, d_path in [("Features", features_dir), ("Map Keyframes", map_keyframes_dir), ("Objects", objects_dir)]:
-            if not os.path.exists(d_path):
-                print(f"❌ [CRITICAL ERROR]: Required dataset folder '{d_path}' ({d_name}) is missing!")
-                print("Run `python extract.py` first to extract the archives to /content/aic_data.")
+        for d_name, d_path in [("Features (clip-features)", features_dir), ("Map Keyframes (map-keyframes)", map_keyframes_dir), ("Objects (objects)", objects_dir)]:
+            if not d_path or not os.path.exists(d_path):
+                print(f"❌ [CRITICAL ERROR]: Required dataset folder for '{d_name}' was not found!")
+                if os.path.exists("/kaggle/input"):
+                    print("\n📂 Current contents of /kaggle/input/:")
+                    print(list_kaggle_input_tree())
+                    print("\n💡 Please make sure you have attached your dataset in Kaggle notebook settings (Right Sidebar -> Add Data).")
                 sys.exit(1)
 
         feature_files = sorted(glob.glob(os.path.join(features_dir, "**", "*.npy"), recursive=True))
@@ -304,12 +309,13 @@ class FastAICDatasetIndexer:
 # ==========================================
 if __name__ == "__main__":
     indexer = FastAICDatasetIndexer(dimension=512)
+    layout = get_dataset_layout()
 
     indexer.build_index(
-        features_dir=f"{LOCAL_BASE}/clip-features",
-        map_keyframes_dir=f"{LOCAL_BASE}/map-keyframes",
-        objects_dir=f"{LOCAL_BASE}/objects",
-        media_info_dir=f"{LOCAL_BASE}/media-info",
+        features_dir=layout.get("features_dir"),
+        map_keyframes_dir=layout.get("map_keyframes_dir"),
+        objects_dir=layout.get("objects_dir"),
+        media_info_dir=layout.get("media_info_dir"),
         score_threshold=0.20
     )
 
