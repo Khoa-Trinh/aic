@@ -94,7 +94,8 @@ class EndToEndKISSystem:
             structured_plan,
             top_k=8,
             pos_feedback_ids=pos_feedback_ids,
-            neg_feedback_ids=neg_feedback_ids
+            neg_feedback_ids=neg_feedback_ids,
+            raw_query=query
         )
         
         # Stage 3: Contrastive Listwise VLM Re-ranking (Top 8)

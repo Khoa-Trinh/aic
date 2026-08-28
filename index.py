@@ -108,15 +108,28 @@ class FastAICDatasetIndexer:
 
             # 2. Locate media_info JSON (flat or nested)
             media_info_path = self._find_file(media_info_dir, video_id, ".json")
-            video_title, watch_url = "", ""
+            video_title, watch_url, video_author, video_keywords, video_date = "", "", "", [], ""
             if media_info_path and os.path.exists(media_info_path):
                 try:
                     with open(media_info_path, "r", encoding="utf-8") as f:
                         media_data = json.load(f)
                         video_title = media_data.get("title", "")
                         watch_url = media_data.get("watch_url", "")
+                        video_author = media_data.get("author", "")
+                        video_keywords = media_data.get("keywords", [])
+                        video_date = media_data.get("publish_date", "")
                 except Exception:
                     pass
+
+            if not hasattr(self, 'video_info_map'):
+                self.video_info_map = {}
+            self.video_info_map[video_id] = {
+                "title": video_title,
+                "author": video_author,
+                "keywords": video_keywords,
+                "publish_date": video_date,
+                "watch_url": watch_url
+            }
 
             # 3. Locate object JSON folder for this video (flat or nested)
             video_obj_dir = self._find_file(objects_dir, video_id, "")
@@ -165,6 +178,7 @@ class FastAICDatasetIndexer:
                     "frame_idx": frame_idx,
                     "pts_time": pts_time,
                     "title": video_title,
+                    "author": video_author,
                     "watch_url": watch_url,
                     "objects": list(obj_counts.keys()),
                     "object_counts": obj_counts
@@ -190,12 +204,14 @@ class FastAICDatasetIndexer:
         drive_index = f"{DRIVE_BASE}/vector_index.faiss"
         drive_meta = f"{DRIVE_BASE}/metadata.json"
         drive_vocab = f"{DRIVE_BASE}/detector_vocabulary.json"
+        drive_vinfo = f"{DRIVE_BASE}/video_info_map.json"
         local_index = f"{LOCAL_BASE}/vector_index.faiss"
         local_meta = f"{LOCAL_BASE}/metadata.json"
         local_vocab = f"{LOCAL_BASE}/detector_vocabulary.json"
+        local_vinfo = f"{LOCAL_BASE}/video_info_map.json"
 
         # Explicitly remove old files to ensure a clean slate
-        for fpath in [drive_index, drive_meta, drive_vocab, local_index, local_meta, local_vocab]:
+        for fpath in [drive_index, drive_meta, drive_vocab, drive_vinfo, local_index, local_meta, local_vocab, local_vinfo]:
             if os.path.exists(fpath):
                 try:
                     os.remove(fpath)
@@ -210,6 +226,12 @@ class FastAICDatasetIndexer:
         with open(drive_meta, "w", encoding="utf-8") as f:
             json.dump(self.id_to_metadata, f)
 
+        vinfo_map = getattr(self, 'video_info_map', {})
+        if vinfo_map:
+            print(f" -> Saving video metadata map ({len(vinfo_map)} videos) to Google Drive: '{drive_vinfo}'...")
+            with open(drive_vinfo, "w", encoding="utf-8") as f:
+                json.dump(vinfo_map, f, indent=2)
+
         vocab_list = sorted(list(getattr(self, 'unique_detector_entities', [])))
         if vocab_list:
             print(f" -> Saving detector vocabulary ({len(vocab_list)} classes) to Google Drive: '{drive_vocab}'...")
@@ -221,6 +243,9 @@ class FastAICDatasetIndexer:
         faiss.write_index(self.index, local_index)
         with open(local_meta, "w", encoding="utf-8") as f:
             json.dump(self.id_to_metadata, f)
+        if vinfo_map:
+            with open(local_vinfo, "w", encoding="utf-8") as f:
+                json.dump(vinfo_map, f, indent=2)
         if vocab_list:
             with open(local_vocab, "w", encoding="utf-8") as f:
                 json.dump(vocab_list, f, indent=2)

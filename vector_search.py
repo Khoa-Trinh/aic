@@ -17,6 +17,44 @@ def format_timestamp(seconds: float) -> str:
     return f"{mins:02d}:{secs:02d}"
 
 
+def normalize_text(text: str) -> str:
+    """Lowercases and normalizes Vietnamese diacritics for robust matching."""
+    import unicodedata
+    if not text:
+        return ""
+    text = str(text).lower()
+    text = unicodedata.normalize('NFKD', text)
+    return ''.join(c for c in text if not unicodedata.combining(c))
+
+
+def compute_media_info_boost(raw_query: str, title: str, author: str, keywords: list) -> float:
+    """
+    Computes an asymmetric score multiplier based on text overlap with video title/author/keywords.
+    Awards +10% to +30% boost if thematic keywords match; 1.0x (zero penalty) if no match.
+    """
+    if not raw_query:
+        return 1.0
+
+    q_norm = normalize_text(raw_query)
+    stopwords = {"canh", "quay", "mot", "hai", "ba", "bon", "nam", "nguoi", "trong", "nhom", "doan", "clip", "video", "co", "o", "la", "va", "voi", "de", "tap"}
+    q_words = [w for w in q_norm.split() if len(w) > 2 and w not in stopwords]
+    if not q_words:
+        return 1.0
+
+    target_text = normalize_text(f"{title} {author} {' '.join(keywords or [])}")
+    if not target_text:
+        return 1.0
+
+    matched = sum(1 for w in q_words if w in target_text)
+    if matched >= 3:
+        return 1.30  # Strong match (+30%)
+    elif matched == 2:
+        return 1.20  # Moderate match (+20%)
+    elif matched == 1 and len(q_words) <= 3:
+        return 1.10  # Mild match (+10%)
+    return 1.0
+
+
 class VectorKISearchEngine:
     def __init__(self, base_dir: str = None):
         """
@@ -48,6 +86,16 @@ class VectorKISearchEngine:
         print(f"2. Loading metadata from '{meta_path}'...")
         with open(meta_path, "r", encoding="utf-8") as f:
             self.metadata = {int(k): v for k, v in json.load(f).items()}
+
+        # Load video info map for media-info text boosting
+        self.video_info_map = {}
+        vinfo_path = os.path.join(self.base_dir, "video_info_map.json")
+        if os.path.exists(vinfo_path):
+            try:
+                with open(vinfo_path, "r", encoding="utf-8") as f:
+                    self.video_info_map = json.load(f)
+            except Exception:
+                pass
 
         # Build chronological video timelines for temporal neighbor expansion
         self.video_timelines = {}
@@ -235,7 +283,8 @@ class VectorKISearchEngine:
         shot_plan: dict,
         top_k: int = 8,
         pos_feedback_ids: list = None,
-        neg_feedback_ids: list = None
+        neg_feedback_ids: list = None,
+        raw_query: str = ""
     ):
         action_queries = shot_plan.get("action_or_queries") or []
         formation_queries = shot_plan.get("formation_or_queries") or []
@@ -416,6 +465,15 @@ class VectorKISearchEngine:
                     score *= 0.60
                 elif total_people >= 4:
                     score *= 1.10
+
+            # Asymmetric Media-Info Text Boost (title, author, keywords)
+            v_info = self.video_info_map.get(vid, {})
+            v_title = v_info.get("title") or meta.get("title", "")
+            v_author = v_info.get("author") or meta.get("author", "")
+            v_keys = v_info.get("keywords") or []
+            media_boost = compute_media_info_boost(raw_query, v_title, v_author, v_keys)
+            if media_boost > 1.0:
+                score *= media_boost
 
             meta['score'] = score
             meta['index_id'] = idx
@@ -604,12 +662,14 @@ class VectorKISearchEngine:
         structured_json: dict,
         top_k: int = 8,
         pos_feedback_ids: list = None,
-        neg_feedback_ids: list = None
+        neg_feedback_ids: list = None,
+        raw_query: str = ""
     ):
         print(f"🚀 [Stage 2] Fast Multi-Query OR Retrieval & Trash Cleaning (Output: {top_k} frames)...")
         return self.retrieve_clean_candidates(
             structured_json,
             top_k=top_k,
             pos_feedback_ids=pos_feedback_ids,
-            neg_feedback_ids=neg_feedback_ids
+            neg_feedback_ids=neg_feedback_ids,
+            raw_query=raw_query
         )
